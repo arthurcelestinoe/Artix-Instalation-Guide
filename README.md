@@ -14,6 +14,8 @@ Um caminho só, do pendrive ao desktop: **UEFI · UKI em `EFI/BOOT/BOOTX64.EFI` 
 
 Depois de formatar, o guia só usa os **labels**: `ESP` (FAT32), `CRYPTROOT` (o contêiner LUKS2 da raiz) e `ROOT` (o ext4 dentro dele). Assim, o nome do disco só aparece na seção 2. Não há partição de swap: a swap é em RAM comprimida (zram, com o `zramen`).
 
+**Ao digitar do papel:** um `\` no fim de uma linha de comando significa que o comando continua na linha de baixo (funciona no bash e no Fish). Linhas de arquivos de configuração e URLs que não couberem na página continuam sendo **uma linha só**.
+
 ## 1. Antes de sábado
 
 - [ ] Baixar a ISO 2026.11 em [artixlinux.org/download](https://artixlinux.org/download.php), qualquer edição OpenRC, e conferir o checksum
@@ -90,10 +92,13 @@ O `lsblk -f` deve mostrar `nvme0n1p2` como `crypto_LUKS` (`CRYPTROOT`), com `roo
 Tudo que o primeiro boot precisa vai numa linha só. Não tem `grub`, `efibootmgr`, `connman` nem `dhcpcd`: a UKI dispensa bootloader, e o NetworkManager cuida do DHCP sozinho.
 
 ```
-basestrap /mnt base openrc elogind-openrc dbus-openrc linux linux-firmware intel-ucode mkinitcpio egummiboot cryptsetup \
-  nano fish networkmanager-openrc wpa_supplicant opendoas zramen-openrc \
-  artix-keyring autoconf automake binutils bison debugedit esysusers etmpfiles fakeroot file \
-  findutils flex gawk gcc gettext grep groff gzip libtool m4 make pacman patch pkgconf sed texinfo which
+basestrap /mnt base openrc elogind-openrc dbus-openrc \
+  linux linux-firmware intel-ucode mkinitcpio egummiboot cryptsetup \
+  nano fish networkmanager-openrc wpa_supplicant opendoas \
+  zramen-openrc artix-keyring autoconf automake binutils bison \
+  debugedit esysusers etmpfiles fakeroot file findutils flex gawk \
+  gcc gettext grep groff gzip libtool m4 make pacman patch pkgconf \
+  sed texinfo which
 ```
 
 Regra do guia: um pacote `X-openrc` já puxa o `X` como dependência, então só o `-openrc` aparece nas listas.
@@ -204,7 +209,9 @@ O stub EFI (a parte executável da UKI) vem do `egummiboot`, que já entrou no `
 
 ```
 mkdir -p /etc/cmdline.d
-echo "cryptdevice=UUID=$(blkid -s UUID -o value /dev/disk/by-label/CRYPTROOT):root root=/dev/mapper/root rw" > /etc/cmdline.d/root.conf
+UUID=$(blkid -s UUID -o value /dev/disk/by-label/CRYPTROOT)
+echo "cryptdevice=UUID=$UUID:root root=/dev/mapper/root rw" \
+  > /etc/cmdline.d/root.conf
 cat /etc/cmdline.d/root.conf
 ```
 
@@ -213,7 +220,8 @@ Se `/dev/disk/by-label/CRYPTROOT` não existir, use `/dev/nvme0n1p2` no `blkid`.
 Os demais parâmetros ficam num segundo arquivo. O mkinitcpio junta todos os `.conf` de `/etc/cmdline.d` numa linha só:
 
 ```
-echo 'lsm=landlock,lockdown,yama,integrity,bpf lockdown=integrity zswap.enable=0 quiet loglevel=3' > /etc/cmdline.d/kernel.conf
+echo 'lsm=landlock,lockdown,yama,integrity,bpf lockdown=integrity' \
+  'zswap.enable=0 quiet loglevel=3' > /etc/cmdline.d/kernel.conf
 cat /etc/cmdline.d/*.conf
 ```
 
@@ -235,8 +243,11 @@ grep '^HOOKS' /etc/mkinitcpio.conf
 Com a raiz criptografada, a linha precisa ter o hook `encrypt` entre `block` e `filesystems`. A ordem esperada é:
 
 ```
-HOOKS=(base udev autodetect microcode modconf kms keyboard keymap consolefont block encrypt filesystems fsck)
+HOOKS=(base udev autodetect microcode modconf kms
+       keyboard keymap consolefont block encrypt filesystems fsck)
 ```
+
+O `mkinitcpio.conf` é lido como script bash, então a lista entre parênteses pode ocupar duas linhas assim mesmo.
 
 Edite com `nano /etc/mkinitcpio.conf` até ficar assim. O `keyboard` e o `keymap` precisam vir **antes** do `encrypt`, senão o teclado não funciona (ou fica em US) na hora de digitar a senha. O Artix não tem systemd, então o hook é o `encrypt`, e não o `sd-encrypt`.
 
@@ -281,7 +292,8 @@ rc-update add zramen default
 rc-update add local default
 rc-update add localmount default
 rc-update add netmount default
-rc-update show -v | grep -E 'elogind|dbus|NetworkManager|zramen|local|netmount'
+rc-update show -v | \
+  grep -E 'elogind|dbus|NetworkManager|zramen|local|netmount'
 ```
 
 Sobre o `elogind`: o [wiki do Artix](https://wiki.artixlinux.org/Main/Elogind) diz que, no OpenRC, ele e o dbus sobem sob demanda e normalmente nem precisam ser habilitados; se não subirem, o lugar do elogind é o runlevel `boot`. O `rc-update add elogind boot` acima é esse caso garantido de antemão e não atrapalha. O `dbus` em `default` é o que o guia de migração do Artix usa.
@@ -291,7 +303,8 @@ Sobre o `elogind`: o [wiki do Artix](https://wiki.artixlinux.org/Main/Elogind) d
 **Ajustes de memória para o zram (sysctl).** Com a swap em RAM comprimida, vale ler da swap uma página por vez e deixar o kernel usar a swap com mais vontade:
 
 ```
-printf 'vm.page-cluster = 0\nvm.swappiness = 150\n' > /etc/sysctl.d/99-zram.conf
+printf 'vm.page-cluster = 0\nvm.swappiness = 150\n' \
+  > /etc/sysctl.d/99-zram.conf
 cat /etc/sysctl.d/99-zram.conf
 rc-update show -v | grep sysctl
 ```
@@ -365,7 +378,8 @@ O yay usa `sudo` por padrão. O `--sudo doas --save` grava o doas na config dele
 **Desktop: Hyprland + Dux Shell com SDDM.** Só instale depois que a rede, o `doas` e o repositório pessoal estiverem funcionando. O Hyprland vem dos repositórios do Artix; `dux-shell` e `dux-gop` vêm do `artix-extra-unofficial`.
 
 ```
-doas pacman -S hyprland xdg-desktop-portal-hyprland xdg-desktop-portal-cosmic qt6-wayland kitty \
+doas pacman -S hyprland xdg-desktop-portal-hyprland \
+  xdg-desktop-portal-cosmic qt6-wayland qt6ct breeze kitty \
   sddm-openrc power-profiles-daemon-openrc \
   pipewire-openrc pipewire-pulse-openrc wireplumber-openrc \
   kdeconnect dux-shell dux-gop matugen
@@ -387,6 +401,7 @@ doas rc-service sddm start
 | `kdeconnect` | Fora do Plasma ele não vem junto: instale avulso |
 | `dux-shell`, `dux-gop` | O shell; o `dux-gop` é o monitor de sistema (estilo btop) de que os applets de processos, CPU, GPU e RAM dependem |
 | `matugen` | Gerador de paleta de cores a partir do papel de parede, do seu repositório |
+| `qt6ct`, `breeze` | Configurador de aparência dos apps Qt e o estilo Breeze para eles (veja abaixo) |
 
 Na tela do SDDM, escolha a sessão **Hyprland**. Não rode o Hyprland com `doas`.
 
@@ -399,8 +414,9 @@ yay -S sddm-silent-theme
 **Lembrete: trocar a config do tema Silent para a `ken`.** Em `/usr/share/sddm/themes/silent/metadata.desktop`, **comente** a linha `ConfigFile=configs/default.conf` e **descomente** a linha `# ConfigFile=configs/ken.conf`. Pode ser com `doas nano`, ou num comando só:
 
 ```
-doas sed -i -e 's|^ConfigFile=configs/default.conf|# ConfigFile=configs/default.conf|' \
-  -e 's|^# ConfigFile=configs/ken.conf|ConfigFile=configs/ken.conf|' \
+doas sed -i 's|^ConfigFile=configs/default.conf|# &|' \
+  /usr/share/sddm/themes/silent/metadata.desktop
+doas sed -i 's|^# \(ConfigFile=configs/ken.conf\)|\1|' \
   /usr/share/sddm/themes/silent/metadata.desktop
 grep ConfigFile /usr/share/sddm/themes/silent/metadata.desktop
 ```
@@ -430,6 +446,16 @@ Ele escreve o `~/.config/hypr/hyprland.lua`, inclusive o início automático do 
 
 Para testar os applets de monitoramento, abra o `dux-gop` num terminal: se ele funcionar, os applets do Dux têm de onde tirar os dados.
 
+**Aparência dos apps Qt (qt6ct + Breeze).** Para o qt6ct controlar os apps Qt, a sessão do Hyprland precisa exportar `QT_QPA_PLATFORMTHEME=qt6ct`. Depois do `dms setup`, veja como a variável está no `hyprland.lua`:
+
+```
+grep -n QT_QPA_PLATFORMTHEME ~/.config/hypr/hyprland.lua
+```
+
+Se ela aparecer com outro valor, troque o valor para `qt6ct` na mesma linha, mantendo a sintaxe que o `dms setup` usou. Se não aparecer, acrescente a variável no mesmo formato das outras variáveis de ambiente do arquivo. Saia e entre de novo no Hyprland, abra o `qt6ct` e escolha o estilo **Breeze** na aba de aparência. Para conferir num terminal da sessão: `echo $QT_QPA_PLATFORMTHEME` deve mostrar `qt6ct`.
+
+Se o `dms setup` for rodado de novo, ele pode reescrever o `hyprland.lua`: confira a variável depois.
+
 **Áudio: serviços do usuário.** No Artix, PipeWire, pipewire-pulse e WirePlumber rodam como **serviços do usuário** do OpenRC, e não no runlevel do sistema. Por isso:
 
 - só dá para habilitá-los **depois do primeiro login** com o `arthur` (no Hyprland ou no TTY);
@@ -450,7 +476,8 @@ O `rc-status --user` deve mostrar os três como `started`. Nos próximos logins 
 **Aplicativos.** Instale depois que o Hyprland e o Dux estiverem funcionando. Todos vêm dos repositórios do Artix, exceto o `harmony-music`, que vem do `artix-extra-unofficial`:
 
 ```
-doas pacman -S fastfetch firefox dolphin kate ark kcalc dragon gwenview okular partitionmanager harmony-music \
+doas pacman -S fastfetch firefox dolphin kate ark kcalc dragon \
+  gwenview okular partitionmanager harmony-music \
   kservice kio-admin kio-extras
 ```
 
@@ -495,7 +522,9 @@ kbuildsycoca6 --noincremental
 3. Para o cache acompanhar apps instalados depois, coloque o mesmo comando no início da sessão, no `hyprland.lua`:
 
 ```
-hl.on("hyprland.start", function() hl.exec_cmd("kbuildsycoca6 --noincremental") end)
+hl.on("hyprland.start", function()
+  hl.exec_cmd("kbuildsycoca6 --noincremental")
+end)
 ```
 
 Como o arquivo se chama `applications.menu`, não precisa de link simbólico nem de `XDG_MENU_PREFIX`. Ele fica fora do controle do pacman: se quiser rastreá-lo e reaproveitá-lo em outras máquinas, empacote-o no `artix-extra-unofficial` (por exemplo, `kde-applications-menu`). Este menu mínimo ainda não foi testado: se o `kbuildsycoca6` reclamar dele, a saída do comando mostra o erro.
@@ -545,8 +574,10 @@ ip -4 route
 ```
 doas ufw default deny incoming
 doas ufw default allow outgoing
-doas ufw allow proto tcp from 192.168.1.0/24 to any port 1714:1764 comment 'KDE Connect LAN'
-doas ufw allow proto udp from 192.168.1.0/24 to any port 1714:1764 comment 'KDE Connect LAN'
+doas ufw allow proto tcp from 192.168.1.0/24 to any port 1714:1764 \
+  comment 'KDE Connect LAN'
+doas ufw allow proto udp from 192.168.1.0/24 to any port 1714:1764 \
+  comment 'KDE Connect LAN'
 ```
 
 4. Ativar agora e no boot:
