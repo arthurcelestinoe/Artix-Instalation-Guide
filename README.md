@@ -280,7 +280,7 @@ No OpenRC, todo serviço é habilitado com `rc-update add <serviço> <runlevel>`
 | --- | --- | --- |
 | `sysinit` | Início do boot (dispositivos) | Nada: o Artix já configura (`udev` etc.) |
 | `boot` | Antes do sistema ficar utilizável | `elogind` |
-| `default` | Boot normal | `dbus`, `NetworkManager`, `zramen`, `local`, `localmount`, `netmount`; depois `sddm`, `power-profiles-daemon` (seção 7) e `ufw` (seção 8). O áudio fica fora: são serviços do usuário (seção 7) |
+| `default` | Boot normal | `dbus`, `NetworkManager`, `zramen`, `local`, `localmount`, `netmount`; depois `sddm`, `power-profiles-daemon`, `bluetoothd` (seção 7) e `ufw` (seção 8). O áudio fica fora: são serviços do usuário (seção 7) |
 
 No chroot:
 
@@ -382,12 +382,17 @@ doas pacman -S hyprland xdg-desktop-portal-hyprland \
   xdg-desktop-portal-cosmic qt6-wayland qt6ct breeze kitty \
   sddm-openrc power-profiles-daemon-openrc \
   pipewire-openrc pipewire-pulse-openrc wireplumber-openrc \
+  bluez-openrc bluez-utils \
   kdeconnect dux-shell dux-gop matugen
 doas rc-update add power-profiles-daemon default
 doas rc-service power-profiles-daemon start
+doas rc-update add bluetoothd default
+doas rc-service bluetoothd start
 doas rc-update add sddm default
 doas rc-service sddm start
 ```
+
+Se o `rc-update` disser que o `bluetoothd` não existe, veja o nome do script com `ls /etc/init.d | grep blue`: em versões antigas do pacote ele se chamava `bluetooth`. Para testar: `bluetoothctl show` deve listar o controlador; se aparecer “No default controller available”, confira com `rfkill list bluetooth` se ele não está bloqueado.
 
 | Pacote | Para quê |
 | --- | --- |
@@ -402,6 +407,7 @@ doas rc-service sddm start
 | `dux-shell`, `dux-gop` | O shell; o `dux-gop` é o monitor de sistema (estilo btop) de que os applets de processos, CPU, GPU e RAM dependem |
 | `matugen` | Gerador de paleta de cores a partir do papel de parede, do seu repositório |
 | `qt6ct`, `breeze` | Configurador de aparência dos apps Qt e o estilo Breeze para eles (veja abaixo) |
+| `bluez-openrc`, `bluez-utils` | Bluetooth (o serviço `bluetoothd`) e o `bluetoothctl` |
 
 Na tela do SDDM, escolha a sessão **Hyprland**. Não rode o Hyprland com `doas`.
 
